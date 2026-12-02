@@ -28,7 +28,7 @@
 
 これらの値・積立設定・NISA枠などはすべて [config/settings.json](config/settings.json) で管理されており、**コード変更なしで調整可能**であることが非機能要件（NF-06）。閾値やロジックを変更する際は、まず settings.json を疑うこと。サテライト＝オルカンとS&P500以外（`role`）。しきい値は、過去の下落頻度の目安（長期平均で Tier1 約1エピソード/年・Tier2 約0.3回/年・Tier3 約0.1回/年。暦年ごとに鳴るとは限らず、期間外検証では目標の1.5〜3倍多い）で校正した**暫定値**（根拠: `Personal/02_判断記録/Tierしきい値_検討結果.md` の標準感度と付録B、外部検証 `..._deep-research-report.md`。通知しきい値の目盛りで、売買の推奨ではない）。実際の通知ログを見て約3か月後に見直し、約1年後に再校正する（履歴が短いSBI・V・はじめてのNISA・TSLA・NVDAと、代理指数のTracers・SOX・FANG+は特に不確実）。TSLA・NVDAは`alert:false`（参考値。目標頻度での校正は未了）。
 
-## 処理フロー（毎朝 平日 JST 07:00、GitHub Actions）
+## 処理フロー（毎朝 平日 JST 06:37、GitHub Actions。実際の起動は数時間遅れることがある）
 
 `scripts/monitor.py` がエントリポイント。以下の順で実行される。
 

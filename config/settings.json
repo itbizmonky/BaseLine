@@ -1,8 +1,8 @@
 {
   "dashboard_url": "https://itbizmonky.github.io/BaseLine/",
   "schedule": {
-    "hour_jst": 7,
-    "minute_jst": 0,
+    "hour_jst": 6,
+    "minute_jst": 37,
     "daily": false
   },
   "funds": [

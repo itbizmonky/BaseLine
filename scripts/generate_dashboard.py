@@ -694,7 +694,7 @@ def _build_monthly_ops_section(settings: dict, today_str: str = "") -> str:
         '<div class="guide-item">'
         '<h4 style="color:var(--text); margin-bottom:8px; font-weight:700;">🤖 自動で行われること（何もしなくてよい）</h4>'
         '<ul style="padding-left: 0;">'
-        '<li>平日の朝7時ごろ、基準価額・株価の取得、最高値比・Tier判定、ダッシュボードの更新が自動で走ります。</li>'
+        '<li>平日の朝6時台以降（GitHub側の混雑で数時間遅れることがあります）に、基準価額・株価の取得、最高値比・Tier判定、ダッシュボードの更新が自動で走ります。</li>'
         '<li>平均取得単価・評価額・コア／サテライトの比率は、約定履歴から自動で計算されます。</li>'
         '<li>積立対象の銘柄で新しいTierに到達すると、LINEに下落アラートが届きます。毎朝の日次サマリー（最高値比・平均取得単価比）も届きます。</li>'
         '</ul>'

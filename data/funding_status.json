@@ -1,12 +1,12 @@
 {
-  "as_of": "2026-11-26",
+  "as_of": "2026-12-03",
   "capital": {
-    "used_percent": 47.3,
-    "months_remaining": 26.5
+    "used_percent": 48.3,
+    "months_remaining": 26.0
   },
   "nisa": {
     "year": 2026,
-    "growth_percent": 76.3,
+    "growth_percent": 77.6,
     "tsumitate_percent": 15.8
   }
 }

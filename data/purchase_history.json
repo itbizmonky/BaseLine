@@ -295,6 +295,15 @@
       "frame": "growth",
       "account": "attack",
       "category": "定期積立"
+    },
+    {
+      "date": "2026-11-30",
+      "price": 15121,
+      "amount": 10000,
+      "units": 6613,
+      "frame": "growth",
+      "account": "attack",
+      "category": "追加買付"
     }
   ],
   "newnisa_orkan": [
@@ -549,6 +558,15 @@
       "frame": "growth",
       "account": "attack",
       "category": "定期積立"
+    },
+    {
+      "date": "2026-11-30",
+      "price": 25442,
+      "amount": 20000,
+      "units": 7861,
+      "frame": "growth",
+      "account": "attack",
+      "category": "追加買付"
     }
   ],
   "nvda": [

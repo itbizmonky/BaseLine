@@ -38,10 +38,10 @@
 3. 価格の鮮度判定（`freshness.py`）: 基準日が直近の平日より `freshness.max_lag_weekdays`（既定3平日）を超えて古い価格は **stale**（祝日・年末年始・GWの遅れは許容）。基準日が取れない場合は価格を使う（警告ログ）。取得失敗または stale の資産があれば `notify_fetch_error()` でLINE通知（F-11。staleは基準日つき）
 4. `judge.py`: `data/peak.json`（設定来高値）を、**stale でない価格だけ**で、資産ごとの起点日（`baseline.dates`。最初の購入日）以降で更新。履歴に無い期間は約定単価も参考に初期値を決める
 5. 全資産の最高値比・前日比・Tier・平均取得単価比を計算（**stale・取得失敗の資産は下落率・Tier判定・通知状態の更新をせず「判定保留」**）。`alert: true` の資産について、`judge.update_alert_state()` が**Tierごとに独立して**「武装中／通知済み」を持つ（Tier1〜3は互いに影響しない）。しきい値に新たに到達した武装中のTierは全て通知済みとして`data/triggered.json`（`{資産ID: {"tier","date","notified":{Tier番号: 通知日}}}`。`notified`が正本）に記録し、**最も深いTierだけ**を `notify_tier_reached()` でLINE通知する（同時に複数越えても1通）。通知済みTierは、下落率が「そのTierのしきい値 × `alert.rearm_ratio`（0.5）」より浅くなったときに、そのTierだけ再武装する（しきい値付近の往復で通知が数倍に増えるのを防ぐ。校正の前提と同じ定義）
-6. 全保有資産の日次サマリー（「最高比」「平均比」のみ。プラス緑・マイナス赤のFlexメッセージ。失敗時はテキストで再送）を `notify_daily_summary()` でLINE通知
+6. 全保有資産の日次サマリー（「最高比」「平均比」のみ。プラス緑・マイナス赤のFlexメッセージ。失敗時はテキストで再送）を `notify_daily_summary()` でLINE通知。自動実行（定時実行・PCのタスク。環境変数`BASELINE_AUTO=true`）は同じ日の日次サマリーと取得エラー通知を2回送らない（`notify_state.py`・`data/notify_state.json`。日の区切りはJST 06:00。Tier到達通知は抑止しない。手動実行は必ず送る）
 7. `data/history.csv`（基準日キー。新銘柄の列は自動追加）/ `data/peak.json` / `data/triggered.json` を保存（`market.json`・`positions.json`・`positions_history.csv`はそれぞれの取得ステップで保存）
 8. `generate_dashboard.py`: `public/index.html` を生成（Chart.jsはCDN読み込み）。構成は 注意バナー（Tier到達中・取得失敗）／固定ナビ／ルールと見方／運用手順／投資意思決定サマリー／銘柄毎の詳細（折りたたみ）／基準価額の推移とTier閾値／市場心理／資金投入管理状況／長期ポートフォリオ（表はスマホでも1銘柄1行）
-9. GitHub Actions が `history.csv`/`peak.json`/`triggered.json`/`market.json`/`positions.json`/`positions_history.csv` と `public/index.html`、更新された `monitor.yml` をコミット・プッシュし、GitHub Pages にデプロイ（`purchase_history.json`・`funding_status.json`は運用者が約定履歴の取り込み時にコミットするため対象外）
+9. GitHub Actions が `history.csv`/`peak.json`/`triggered.json`/`market.json`/`positions.json`/`positions_history.csv`/`notify_state.json` と `public/index.html`、更新された `monitor.yml` をコミット・プッシュし、GitHub Pages にデプロイ（`purchase_history.json`・`funding_status.json`は運用者が約定履歴の取り込み時にコミットするため対象外）
 
 ## ファイル構成
 
@@ -73,6 +73,8 @@ scripts/judge.py         # 下落率/Tier/通知済みTier/最高値更新/ト�
 scripts/notify.py        # LINE Messaging API 通知（メッセージ生成 + 送信）
 scripts/generate_dashboard.py  # public/index.html 生成
 scripts/monitor.py       # 上記を束ねるオーケストレーター
+scripts/notify_state.py  # 日次サマリーの送信記録（自動実行の二重送信防止）
+scripts/trigger_daily.ps1 / register_task.ps1  # PCのタスクスケジューラからの起動と、その登録・解除
 tests/                   # unittest（python -m unittest discover -s tests -v）
 public/index.html        # GitHub Pagesで公開される生成物（手で編集しない）
 .github/workflows/monitor.yml  # 定時実行ワークフロー（cronはsettings.jsonから自動同期される）
@@ -111,6 +113,7 @@ GitHub Actions 上では `workflow_dispatch` から `dry_run: true` で手動テ
 - **スクレイピング・外部APIの脆弱性**: `fetch_nav.py` は日経電子版のCSSセレクタ（`.m-stockPriceElm_value`）に依存している。サイト構造変更で取得失敗する可能性があるため、変更時は要件定義書の「残課題」も参照。米国株は Yahoo Finance（米国）のチャートAPI（`query1/query2.finance.yahoo.com/v8/finance/chart/<ticker>`）から取得する（Yahoo!ファイナンスJPのHTMLは2026-10以降、価格をJSで描画するため取得できない）。GitHub Actions のIPから取得できるかは本番で要確認（失敗時は前回値で継続しLINEに取得エラーを通知）。要件定義書ではYahoo!ファイナンスを想定していたが、投資信託は日経電子版に変更されている点に注意。
 - **価格の鮮度（基準日）**: 価格には基準日（投信＝日経の基準価格の日付、米国株＝取引日）があり、**`history.csv`・`positions_history.csv`の行の日付と`peak.json`の最高値の日付も基準日**（`history_store.upsert_rows`が基準日キーで反映。同じ基準日・同値の再実行＝祝日・未更新の日は行が増えない。同じ基準日・同じ列に異なる値が来ても上書きせず`data/history_corrections.csv`に記録）。`triggered.json`の日付は通知した実行日。2026-11-25以前の履歴は実行日キーだったため`scripts/migrate_history_asof.py`で付け替え済み。stale（基準日が古い・取得失敗の前回値）の資産は、最高値更新・Tier判定・`triggered.json`の更新・履歴への追記をしない（ダッシュボードは「判定保留」）。`positions.json`の`date`は取引日、`fetched`は取得した実行日。日経ページに基準日の表記（`基準価格(MM/DD)`）が無くなっても価格は使う（警告ログ）。日付の遅れの許容は`settings.json`の`freshness.max_lag_weekdays`。
 - **Tier追投資の計画（非公開）**: Tierに基づく追加買付の予算・銘柄×Tierの割当・承認・実行状態は、`Personal/tier_plan.json`と`Personal/04_計画ツール/tier_plan.py`（どちらもGit管理外）で管理する。**BaseLineは「Tier到達の気づき通知」だけを行い、購入済み状態・予算・残額・承認状態は持たない**（`triggered.json`は通知済みTierのみ。2026-11-24に`invested`は廃止）。公開リポジトリ・LINE・公開ダッシュボードに、その金額・残額・承認状態を載せない。自動発注はしない。Tierの通知状態（再武装あり）と買付状態（銘柄×Tierにつき計画期間中1回）は別。しきい値を変更・再校正するときは、`tier_plan.py check --record`が実行済み・消化済みを引き継ぎ、遡及購入しない。
+- **起動元は2つ**: GitHubの定時実行（遅延・未起動がある）と、運用者PCのタスク（`trigger_daily.ps1`。`source=auto`で起動）。`data/notify_state.json`は自動実行の二重送信防止のstate。`monitor.yml`の`concurrency`と`ref`はこの記録を正しく読むために必要なので外さない。ワークフローの`dry_run=true`でも`data/*`はコミットされる（`triggered.json`と`notify_state.json`は保存しない。LINEは届かない）。
 - **シークレット**: `LINE_CHANNEL_ACCESS_TOKEN` / `LINE_USER_ID` はGitHub Secretsで管理。コードやconfigに直書きしない。
 - **cronの自動同期**: `monitor.yml` の cron 式を直接編集しても、次回 `monitor.py` 実行時に `settings.json` の `schedule` の値で上書きされる。スケジュール変更は `settings.json` 側で行うこと。
 - **triggered.json は重複通知防止のための唯一のstate**。誤って削除するとTier到達通知が再送されるため、消す場合は影響を理解した上で行う。`notified`の無い旧形式（`{"tier","date"}`）は自動変換せず、`update_alert_state()` が初回に現在の下落率から初期化する（旧tier以下で、まだ再武装されていない＝下落率がしきい値×0.5以上のTierだけを通知済みにし、`migrated`に効力日を残す。2026-11-25に適用）。さらに古い形式（Tier別レコードのリスト）は `load_triggered()` が旧形式へ移行する。

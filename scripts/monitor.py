@@ -13,13 +13,14 @@ GitHub Actions から毎日実行されるスクリプト。
   4. 設定来高値の更新（judge.py。資産ごとの起点日以降）
   5. 全保有資産の下落率（最高値比）・Tier・平均取得単価比の計算
   6. alert 対象の資産で新しいTierに到達したらLINE通知（購入額・BUY表示は出さない「下落の気づき」）
-  7. 日次サマリー通知（全保有資産の最高値比・平均取得単価比）
+  7. 日次サマリー通知（全保有資産の最高値比・平均取得単価比）。自動実行は同じ日の2通目を送らない（notify_state.py）
   8. 履歴CSV・高値JSON・通知済みTier保存
   9. HTMLダッシュボード生成（generate_dashboard.py）
 """
 
 import argparse
 import logging
+import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -52,6 +53,7 @@ from judge import (
     DEFAULT_REARM_RATIO,
 )
 from notify import notify_tier_reached, notify_fetch_error, notify_daily_summary
+from notify_state import already_sent, is_auto_run, load_state, notify_day, record_sent
 from generate_dashboard import generate
 from groups import build_groups
 
@@ -212,7 +214,8 @@ def main(dry_run: bool = False) -> None:
     Args:
         dry_run: True の場合、LINE通知をスキップする（テスト用）
     """
-    today = datetime.now(JST).date()
+    now = datetime.now(JST)
+    today = now.date()
     today_str = today.strftime("%Y-%m-%d")
     logger.info(f"=== 暴落監視 開始: {today_str} (JST) {'[DRY RUN]' if dry_run else ''} ===")
 
@@ -235,6 +238,10 @@ def main(dry_run: bool = False) -> None:
     retry_interval = settings["notification"]["retry_interval_sec"]
     rearm_ratio = settings.get("alert", {}).get("rearm_ratio", DEFAULT_REARM_RATIO)
     max_lag = settings.get("freshness", {}).get("max_lag_weekdays", DEFAULT_MAX_LAG_WEEKDAYS)
+
+    # 自動実行（定時実行・PCのタスク）は、同じ日の日次サマリーを2回送らない。手動実行は必ず送る
+    day = notify_day(now)
+    already_notified = is_auto_run(os.environ) and already_sent(load_state(), day)
 
     # ----------------------------------------------------------
     # 2. 基準価額取得（投資信託）・市場心理・米国株（参考情報・米国株は取得失敗しても止めない）
@@ -268,7 +275,7 @@ def main(dry_run: bool = False) -> None:
     failed_names += [f"{names.get(fid, fid)}（基準日{short_date(d)}・判定保留）" for fid, d in stale_dates.items()]
     if failed_names:
         logger.warning(f"取得失敗・基準日が古い: {failed_names}")
-        if not dry_run and notifications_enabled:
+        if not dry_run and notifications_enabled and not already_notified:
             notify_fetch_error(failed_names, today_str, dashboard_url)
 
     # 全ファンド失敗の場合は終了
@@ -373,10 +380,12 @@ def main(dry_run: bool = False) -> None:
     # 6. 日次サマリー通知（全保有資産の最高値比・平均取得単価比）
     # ----------------------------------------------------------
     groups = build_groups(settings, purchases, results, market_display.get("usdjpy", {}).get("value"), today_str)
-    if not dry_run and notifications_enabled:
-        notify_daily_summary(today_str, results, dashboard_url, groups)
-    else:
+    if dry_run or not notifications_enabled:
         logger.info("[DRY RUN or 通知OFF] デイリーサマリー通知をスキップ")
+    elif already_notified:
+        logger.info(f"{day} 分のデイリーサマリーは送信済みのため、自動実行では送りません")
+    elif notify_daily_summary(today_str, results, dashboard_url, groups):
+        record_sent(day)   # 送信に成功したときだけ記録する（失敗時は次の起動で送り直す）
 
     # ----------------------------------------------------------
     # 7. データ保存
@@ -384,8 +393,12 @@ def main(dry_run: bool = False) -> None:
     save_peak(peak)
     logger.info("peak.json を保存しました")
 
-    save_triggered(triggered)
-    logger.info("triggered.json を保存しました")
+    if dry_run:
+        # 通知を送らないのに「通知済み」を保存すると、次の本番実行でTier到達通知が出なくなる
+        logger.info("[DRY RUN] triggered.json は保存しません")
+    else:
+        save_triggered(triggered)
+        logger.info("triggered.json を保存しました")
 
     nav_rows = {}
     for fid, value in usable_navs.items():

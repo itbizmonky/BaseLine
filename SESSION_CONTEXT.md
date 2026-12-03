@@ -16,7 +16,7 @@ BaseLineプロジェクトにおける、Claude Codeとの作業セッション�
 > 仕様の詳細は [CLAUDE.md](CLAUDE.md)（処理フロー・Tierしきい値・注意点）と [要件定義書](docs/暴落監視ダッシュボード_要件定義書.md)（機能要件・改修履歴）を正とする。ここは「今どうなっているか」と「次に何をするか」だけを書く。2026-07〜10月の経緯と、2026-11-24の再構成前の記述は [docs/SESSION_HISTORY_archive.md](docs/SESSION_HISTORY_archive.md) に移した（廃止済みのBUY/WAIT・`invested`・②期間などを含む。現行の仕様ではない）。
 
 ### 現行の仕様
-- **ブランチ・稼働**: `main`。GitHub Actionsが平日 JST 06:37 に自動実行する設定だが、GitHub側の`schedule`は数時間遅れる・起動しないことがある（2026-12-02・12-03に発生。外部からの起動を設計中）。`workflow_dispatch`の`dry_run=true`ならLINEを送らずデプロイだけ行える。単体テストは`python -m unittest discover -s tests -v`で115件通過。
+- **ブランチ・稼働**: `main`。GitHub Actionsが平日 JST 06:37 に自動実行する設定だが、GitHub側の`schedule`は数時間遅れる・起動しないことがある（2026-12-02・12-03に発生）。対策としてPCのタスクからの起動と二重送信防止を実装（`trigger_daily.ps1`・`notify_state.py`。タスクの登録状況は下のセッション履歴を参照）。`workflow_dispatch`の`dry_run=true`ならLINEを送らずデプロイだけ行える。単体テストは`python -m unittest discover -s tests -v`で126件通過。
 - **設計**: 旧計画（②③期間・Tier別投入額・BUY/WAIT判定）は2026-11-24に廃止。Tierは購入判定のない「下落の気づき」。LINEは**最高値比と平均取得単価比だけ**で、アラートは`alert: true`の積立対象4銘柄（orkan・sp500・tracers・nasdaq100）のみ。
 - **通知状態（2026-11-25〜）**: `triggered.json`は`{資産ID: {tier, date, notified: {Tier番号: 通知日}}}`。Tierごとに独立して武装／通知済みを持ち、新しく到達したTierのうち最も深い1つだけ通知。下落率がしきい値×`alert.rearm_ratio`（0.5）より浅くなったTierだけ再武装。しきい値は暫定値（約3か月後に通知ログを見直し、約1年後に再校正）。
 - **価格の鮮度**: 価格には基準日（投信＝日経の基準価格の日付、米国株＝取引日）がある。基準日が直近の平日より`freshness.max_lag_weekdays`（3）を超えて古い価格・取得失敗の前回値は**stale**として、最高値更新・Tier判定・状態更新・履歴追記をせず「判定保留」。
@@ -182,3 +182,6 @@ BaseLineプロジェクトにおける、Claude Codeとの作業セッション�
 ### 2026-12-03: 約定履歴の取り込みと、定時実行の再発
 - 約定履歴CSV（投信。2026-11-04〜12-03）を取り込み、2026-11-30約定の2件を追加。このうちNASDAQ100 20,000円は手動の買付だが、同じ月に同じ金額のカード積立があるため取り込みツールが「日付が最も遅い約定＝カード積立」と判定した。`account`を`attack`（追加買付）に手で直した。**この月のCSVを`--reclassify`付きで取り込み直すと誤分類に戻る**。
 - 12/3 06:37の定時実行も17時過ぎまで起動せず（時刻の変更では解消しない）。当日分は手動実行。PCのタスクスケジューラから起動する方式を設計（未設定）。
+- 追記（実装）: PCのタスクスケジューラからの起動（`scripts/trigger_daily.ps1`・`register_task.ps1`）と、日次サマリーの二重送信防止（`scripts/notify_state.py`・`data/notify_state.json`。日の区切りはJST 06:00、手動実行は必ず送る、Tier通知は抑止しない）を実装。`monitor.yml`に`source`入力・`concurrency`・ブランチ最新のチェックアウトを追加。設計上の注意: タスクスケジューラの「失敗時の再起動」はスクリプトの異常終了に働かないため、再試行はスクリプト内。ログオン時の実行を併用するのは、逃した時刻の後追いだけでは起動後に動かない可能性があるため。検証: 単体テスト（この時点で122件）、作業コピーで`monitor.main()`を送信差し替えで5場面実行、`-CheckOnly`と`-Preview`。起動してから送信記録を待つ部分は本番でのみ確認できる。
+- 追記: 既存の問題を修正。`--dry-run`でも`triggered.json`を保存していたため、新しいTierに到達した状態でdry-runすると、LINEを送らないまま通知済みになっていた。dry-runでは保存しない。
+

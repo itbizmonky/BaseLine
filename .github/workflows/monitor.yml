@@ -15,6 +15,19 @@ on:
         options:
           - 'false'
           - 'true'
+      source:
+        description: '起動元（auto はPCのタスクから。同じ日の日次サマリーを2回送らない）'
+        required: false
+        default: 'manual'
+        type: choice
+        options:
+          - 'manual'
+          - 'auto'
+
+# 同時に起動しても1件ずつ実行し、前の実行の送信記録を次が読めるようにする
+concurrency:
+  group: monitor-daily
+  cancel-in-progress: false
 
 permissions:
   contents: write    # data/ と public/ をコミット・プッシュするために必要
@@ -31,6 +44,9 @@ jobs:
     steps:
       - name: リポジトリをチェックアウト
         uses: actions/checkout@v4
+        with:
+          # 起動時点のコミットではなくブランチの最新を読む（待たされた実行が古い送信記録を読まないように）
+          ref: ${{ github.ref_name }}
 
       - name: Python 3.11 をセットアップ
         uses: actions/setup-python@v5
@@ -53,12 +69,13 @@ jobs:
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          BASELINE_AUTO: ${{ github.event_name == 'schedule' || github.event.inputs.source == 'auto' }}
 
       - name: データファイルとダッシュボードをコミット・プッシュ
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/history.csv data/history_corrections.csv data/peak.json data/triggered.json data/market.json data/positions.json data/positions_history.csv public/index.html .github/workflows/monitor.yml
+          git add data/history.csv data/history_corrections.csv data/peak.json data/triggered.json data/market.json data/positions.json data/positions_history.csv data/notify_state.json public/index.html .github/workflows/monitor.yml
           # 変更がない場合はコミットをスキップ（日付はJST基準で表記）
           git diff --staged --quiet || git commit -m "📊 日次更新: $(TZ='Asia/Tokyo' date '+%Y-%m-%d %H:%M') JST"
           git push

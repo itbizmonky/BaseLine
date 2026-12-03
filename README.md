@@ -85,6 +85,7 @@ Tierは最高値比の「下落の目安」（購入の指示ではありませ�
 │   ├── positions.json          # 米国株（TSLA・NVDA）の最新値（自動更新）
 │   ├── positions_history.csv   # 米国株の日次終値（USD。行の日付＝取引日）とUSD/JPY（自動蓄積）
 │   ├── purchase_history.json   # 購入実績（約定履歴から取り込む）
+│   ├── notify_state.json       # 日次サマリーを送った日（自動実行の二重送信防止）
 │   └── funding_status.json     # 資金管理（月数・使用率のみ。update_purchases.pyが更新）
 ├── scripts/
 │   ├── monitor.py              # メイン実行スクリプト
@@ -103,6 +104,9 @@ Tierは最高値比の「下落の目安」（購入の指示ではありませ�
 │   ├── migrate_data_layout.py       # data/ を現在の構成に移す一度きりの移行（dry-run既定）
 │   ├── judge.py                # 下落率・Tier判定・通知済みTier・最高値更新
 │   ├── notify.py               # LINE通知
+│   ├── notify_state.py         # 日次サマリーの送信記録
+│   ├── trigger_daily.ps1       # PCから日次実行を起動する（タスクスケジューラ用）
+│   ├── register_task.ps1       # 上のタスクの登録・解除
 │   └── generate_dashboard.py   # HTMLダッシュボード生成
 ├── tests/                      # unittest（python -m unittest discover -s tests -v）
 ├── public/
@@ -183,10 +187,28 @@ GitHubリポジトリの **Settings → Secrets and variables → Actions** を�
 ## 通常運用
 
 - **毎朝JST 06:37**（平日のみ）に自動実行。GitHub Actionsの`schedule`は時刻が保証されず、**数時間遅れることがある**（2026-11〜12の実績で3〜12時間。起動されない日もあり得る）。通知が来ない場合は Actions の実行記録を確認し、手動実行する
-- 手動で最新状態を確認したい場合は Actions → Run workflow（dry_run: false）
+- 手動で最新状態を確認したい場合は Actions → Run workflow（dry_run: false）。手動実行は、当日送信済みでも日次サマリーを送る
 - 平日毎朝、LINEに日次サマリー（全保有銘柄の「最高比」「平均比」。プラスは緑・マイナスは赤のカード型）が届く。積立対象の銘柄（オルカン・S&P500・Tracers・NASDAQ100）が新しいTierに到達したときは、下落アラートも届く（Tier1〜3はそれぞれ独立して管理し、同じ下落局面では再通知しない。同時に複数のTierを越えたときは最も深いTierを1通だけ通知する。各Tierは、下落率がそのしきい値の半分（`alert.rearm_ratio`＝0.5）より浅くなると解除され、再び下落したときに通知される）
 - 約定したら（積立日の数日後）、SBI証券から約定履歴CSV（投資信託・米国株）をダウンロードして`update_purchases.py`で取り込む（下記）
 - ダッシュボードURLはブックマーク登録推奨
+
+### PCからの起動（定時実行の遅れ・未起動への対策）
+
+運用者のWindows PCから、タスクスケジューラで日次実行を起動できます。GitHubの定時実行は予備として残ります。
+
+```powershell
+pwsh -File scripts/register_task.ps1 -Preview
+```
+
+```powershell
+pwsh -File scripts/register_task.ps1
+```
+
+- きっかけは、平日06:37・ログオン時・ロック解除時。土日・06:35より前・当日送信済み・直近2時間に実行があった場合は何もしない
+- 必要なもの: PowerShell 7、`gh`でのログイン、ログオン中であること、ネットワーク接続。スリープからの自動復帰はしない（LINEはPCを使い始めた時刻に届く）
+- **二重送信の防止**: 自動実行（定時実行・PCのタスク）は、同じ日の日次サマリーと取得エラー通知を2回送らない（`data/notify_state.json`。日の区切りはJST 06:00）。Tier到達通知は抑止しない
+- 起動せず判定だけ確認: `pwsh -File scripts/trigger_daily.ps1 -CheckOnly`。ログは`Personal/trigger_daily.log`（`Personal/`がなければ画面出力のみ）
+- 解除: `pwsh -File scripts/register_task.ps1 -Unregister`。リポジトリのフォルダを移動したら登録し直す
 
 ---
 

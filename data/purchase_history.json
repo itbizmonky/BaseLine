@@ -304,6 +304,15 @@
       "frame": "growth",
       "account": "attack",
       "category": "追加買付"
+    },
+    {
+      "date": "2026-12-10",
+      "price": 14869,
+      "amount": 20000,
+      "units": 13451,
+      "frame": "growth",
+      "account": "side",
+      "category": "カード積立"
     }
   ],
   "newnisa_orkan": [
@@ -604,6 +613,26 @@
       "date": "2026-11-20",
       "price": 148.0,
       "amount": 23619,
+      "units": 1,
+      "currency": "USD",
+      "frame": "growth",
+      "account": "attack",
+      "category": "追加買付"
+    },
+    {
+      "date": "2026-12-11",
+      "price": 126.0,
+      "amount": 20391,
+      "units": 1,
+      "currency": "USD",
+      "frame": "growth",
+      "account": "attack",
+      "category": "追加買付"
+    },
+    {
+      "date": "2026-12-11",
+      "price": 126.727,
+      "amount": 20509,
       "units": 1,
       "currency": "USD",
       "frame": "growth",

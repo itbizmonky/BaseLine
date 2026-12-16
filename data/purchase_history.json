@@ -257,6 +257,15 @@
       "account": "side",
       "units": 2683,
       "frame": "tsumitate"
+    },
+    {
+      "date": "2026-12-11",
+      "price": 35767,
+      "amount": 10000,
+      "units": 2796,
+      "frame": "tsumitate",
+      "account": "side",
+      "category": "カード積立"
     }
   ],
   "tracers": [
@@ -576,6 +585,15 @@
       "frame": "growth",
       "account": "attack",
       "category": "追加買付"
+    },
+    {
+      "date": "2026-12-11",
+      "price": 25062,
+      "amount": 20000,
+      "units": 7981,
+      "frame": "growth",
+      "account": "side",
+      "category": "カード積立"
     }
   ],
   "nvda": [

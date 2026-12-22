@@ -12,9 +12,10 @@ from assets import all_assets
 SETTINGS = helpers.load_settings()
 FORBIDDEN = ["投入予定", "BUY", "WAIT", "HOLD", "基準日比", "現在期間", "期間", "原資", "現在値", "設定来高値", "判定"]
 RESULTS = [
-    {"short_name": "A", "drawdown": 5.0, "avg_cost_ratio": 1.5},      # 最高比マイナス・平均比プラス
-    {"short_name": "B", "drawdown": 0.0, "avg_cost_ratio": None},     # 高値圏・購入実績なし
-    {"short_name": "C", "drawdown": None, "avg_cost_ratio": None},    # 取得失敗
+    {"short_name": "A", "day_change": -2.3, "drawdown": 5.0, "avg_cost_ratio": 1.5},    # 前日比マイナス・平均比プラス
+    {"short_name": "B", "day_change": -0.04, "drawdown": 8.0, "avg_cost_ratio": None},  # 0に丸まる動き・購入実績なし
+    {"short_name": "C", "day_change": None, "drawdown": None, "avg_cost_ratio": None},  # 取得失敗・判定保留
+    {"short_name": "D", "day_change": None, "drawdown": 0.0, "avg_cost_ratio": 3.0},    # 比べる記録がない新しい銘柄
 ]
 
 
@@ -43,23 +44,36 @@ class NotifyMessageTest(unittest.TestCase):
 
     def test_daily_summary_text_marks_plus_minus_and_uses_short_labels(self):
         msg = notify.build_daily_summary_message("2026-11-24", RESULTS, "https://example.com/")
-        self.assertIn("🔴-5.0%", msg)   # 最高比（マイナス）
+        self.assertIn("（前日比／平均比）", msg)
+        self.assertIn("🔴-2.3%", msg)   # 前日比（マイナス）
+        self.assertIn("B\n  ⚪0.0%", msg)   # 「-0.0%」や赤にしない
         self.assertIn("🟢+1.5%", msg)   # 平均比（プラス）
-        self.assertIn("⚪取得不可", msg)
-        for word in FORBIDDEN + ["最高値比", "平均取得単価比"]:
+        self.assertIn("C\n  ⚪取得不可", msg)
+        self.assertIn("D\n  ⚪-", msg)      # 価格はあるので取得不可とは書かない
+        for word in FORBIDDEN + ["最高", "-5.0%", "-8.0%", "平均取得単価比"]:   # 最高比は日次サマリーに出さない
             self.assertNotIn(word, msg)
 
     def test_flex_colors_follow_sign(self):
         bubble = notify.build_daily_summary_flex("2026-11-24", RESULTS, "https://example.com/")
         texts = dict(flex_texts(bubble))
-        self.assertEqual(texts["-5.0%"], notify.COLOR_MINUS)    # マイナスは赤
+        self.assertEqual(texts["-2.3%"], notify.COLOR_MINUS)    # マイナスは赤
         self.assertEqual(texts["+1.5%"], notify.COLOR_PLUS)     # プラスは緑
         self.assertEqual(texts["0.0%"], notify.COLOR_NEUTRAL)   # ゼロはグレー
         self.assertEqual(texts["-"], notify.COLOR_NEUTRAL)      # データなしはグレー
         labels = [x for x, _ in flex_texts(bubble)]
-        self.assertIn("最高比", labels)
+        self.assertIn("前日比", labels)
+        self.assertNotIn("最高比", labels)
         self.assertIn("平均比", labels)
         self.assertEqual(bubble["type"], "bubble")
+
+    def test_grouped_summary_shows_day_change(self):
+        groups = [{"key": "hold", "label": "保持枠", "monthly_total": None,
+                   "lines": [{"short_name": "A", "day_change": 1.24, "drawdown": 5.0, "avg_cost_ratio": -3.0}]}]
+        texts = [x for x, _ in flex_texts(notify.build_daily_summary_flex("2026-12-23", RESULTS, "https://example.com/", groups))]
+        msg = notify.build_daily_summary_message("2026-12-23", RESULTS, "https://example.com/", groups)
+        self.assertIn("+1.2%", texts)
+        self.assertNotIn("-5.0%", texts)
+        self.assertIn("🟢+1.2%　🔴-3.0%", msg)
 
     def test_flex_is_dark_and_every_text_has_a_readable_color(self):
         for bubble in (notify.build_daily_summary_flex("2026-11-24", RESULTS, "https://example.com/"),
@@ -72,6 +86,7 @@ class NotifyMessageTest(unittest.TestCase):
     def test_tier_flex_shows_only_two_ratios(self):
         bubble = notify.build_tier_flex("テスト銘柄", "テスト", 1, 12.2, -6.8, "https://example.com/")
         texts = [x for x, _ in flex_texts(bubble)]
+        self.assertIn("最高比", texts)   # 通知の条件なので、下落アラートには残す
         self.assertIn("-12.20%", texts)
         self.assertIn("-6.8%", texts)
         for word in FORBIDDEN:

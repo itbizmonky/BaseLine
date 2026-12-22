@@ -696,7 +696,7 @@ def _build_monthly_ops_section(settings: dict, today_str: str = "") -> str:
         '<ul style="padding-left: 0;">'
         '<li>平日の朝6時台以降（GitHub側の混雑で数時間遅れることがあります）に、基準価額・株価の取得、最高値比・Tier判定、ダッシュボードの更新が自動で走ります。</li>'
         '<li>平均取得単価・評価額・コア／サテライトの比率は、約定履歴から自動で計算されます。</li>'
-        '<li>積立対象の銘柄で新しいTierに到達すると、LINEに下落アラートが届きます。毎朝の日次サマリー（最高値比・平均取得単価比）も届きます。</li>'
+        '<li>積立対象の銘柄で新しいTierに到達すると、LINEに下落アラートが届きます。毎朝の日次サマリー（前日比・平均取得単価比）も届きます。</li>'
         '</ul>'
         '<h4 style="color:var(--text); margin: 14px 0 8px; font-weight:700;">📅 毎月の作業（3ステップ）</h4>'
         '<ul style="padding-left: 0;">'
@@ -711,7 +711,7 @@ def _build_monthly_ops_section(settings: dict, today_str: str = "") -> str:
         '<div class="guide-item">'
         '<h4 style="color:var(--text); margin-bottom:8px; font-weight:700;">🚨 下落アラートのLINE通知が来たとき</h4>'
         '<ul style="padding-left: 0;">'
-        '<li>通知は「気づき」です。LINEには最高値比と平均取得単価比だけが届きます。購入額や売買の指示は含みません。</li>'
+        '<li>通知は「気づき」です。下落アラートには最高値比と平均取得単価比だけが載ります。購入額や売買の指示は含みません。</li>'
         '<li>買うかどうかは自分で判断します。追加買付（個別株・手動買付）に枠はなく、<strong>原資から賄います</strong>（残りは「資金投入管理状況」で確認）。</li>'
         '<li>買う場合はSBI証券で<strong>手動発注</strong>します（自動発注はしません）。約定後は上の②と同じ手順でCSVを取り込みます。</li>'
         '</ul>'
@@ -1170,7 +1170,7 @@ html, body{{ overflow-x: hidden; }}
           <h4 style="color:var(--text); margin-bottom:8px; font-weight:700;">🔔 LINE通知のルール</h4>
           <ul style="padding-left: 0;">
             <li style="margin-bottom:8px;">下落アラートの対象は積立対象の銘柄（オルカン・S&amp;P500・Tracers・NASDAQ100）。新しいTierに到達したときだけ通知し、下落が続いている間は再通知しません。下落率がそのTierのしきい値の半分より浅くなると解除され、再び下落したときに通知されます。</li>
-            <li style="margin-bottom:8px;">LINEの内容は<strong>最高比（最高値比）と平均比（平均取得単価比）だけ</strong>で、プラスは緑・マイナスは赤で表示します。購入額や売買の指示は含みません。毎朝の日次サマリーは、全保有銘柄の最高比と平均比です。</li>
+            <li style="margin-bottom:8px;">LINEの内容は、毎朝の日次サマリーが全保有銘柄の<strong>前日比と平均比（平均取得単価比）</strong>、下落アラートが<strong>最高比（最高値比）と平均比</strong>だけです。プラスは緑・マイナスは赤で表示し、購入額や売買の指示は含みません。</li>
           </ul>
           <h4 style="color:var(--text); margin: 14px 0 8px; font-weight:700;">📌 運用ルール</h4>
           <ul style="padding-left: 0;">

@@ -8,7 +8,7 @@
 
 - **背景・目的**: 従来は人手で毎日基準価額を確認し下落率を計算していたが、見逃しリスクと運用負荷をゼロにするため自動化した。詳細な要件は [暴落監視ダッシュボード_要件定義書.md](docs/暴落監視ダッシュボード_要件定義書.md) を参照。
 - **開発の経緯**: 元々 Google AntiGravity で構築されたプロジェクトを、本セッションから Claude Code に開発移管した。2026-11-24に、旧計画（期間・Tier別投入額・BUY/WAIT判定）を廃止し、SBIの一次情報（約定履歴CSV）に基づく現状から再構成した。
-- **投資判断の自動化は行わない**。買付注文は常にSBI証券での手動操作。本ツールは「気づき」を与えるだけで、LINEに載せるのは**最高値比と平均取得単価比だけ**（購入額・BUY表示・原資は出さない）。
+- **投資判断の自動化は行わない**。買付注文は常にSBI証券での手動操作。本ツールは「気づき」を与えるだけで、LINEに載せるのは**日次サマリーが前日比と平均取得単価比、Tier到達の下落アラートが最高値比と平均取得単価比だけ**（購入額・BUY表示・原資は出さない）。最高値比は常に0以下のため、日次サマリーには出さない（利用者の指定）。
 - 計画策定・資産配分・NISA積立の相談では、最初に `Personal/README.md`（Git管理外）を読み、正本の場所に従う。
 
 ## 保有資産とTier閾値（設定来高値比の下落率）
@@ -38,7 +38,7 @@
 3. 価格の鮮度判定（`freshness.py`）: 基準日が直近の平日より `freshness.max_lag_weekdays`（既定3平日）を超えて古い価格は **stale**（祝日・年末年始・GWの遅れは許容）。基準日が取れない場合は価格を使う（警告ログ）。取得失敗または stale の資産があれば `notify_fetch_error()` でLINE通知（F-11。staleは基準日つき）
 4. `judge.py`: `data/peak.json`（設定来高値）を、**stale でない価格だけ**で、資産ごとの起点日（`baseline.dates`。最初の購入日）以降で更新。履歴に無い期間は約定単価も参考に初期値を決める
 5. 全資産の最高値比・前日比・Tier・平均取得単価比を計算（**stale・取得失敗の資産は下落率・Tier判定・通知状態の更新をせず「判定保留」**）。`alert: true` の資産について、`judge.update_alert_state()` が**Tierごとに独立して**「武装中／通知済み」を持つ（Tier1〜3は互いに影響しない）。しきい値に新たに到達した武装中のTierは全て通知済みとして`data/triggered.json`（`{資産ID: {"tier","date","notified":{Tier番号: 通知日}}}`。`notified`が正本）に記録し、**最も深いTierだけ**を `notify_tier_reached()` でLINE通知する（同時に複数越えても1通）。通知済みTierは、下落率が「そのTierのしきい値 × `alert.rearm_ratio`（0.5）」より浅くなったときに、そのTierだけ再武装する（しきい値付近の往復で通知が数倍に増えるのを防ぐ。校正の前提と同じ定義）
-6. 全保有資産の日次サマリー（「最高比」「平均比」のみ。プラス緑・マイナス赤のFlexメッセージ。失敗時はテキストで再送）を `notify_daily_summary()` でLINE通知。自動実行（定時実行・PCのタスク。環境変数`BASELINE_AUTO=true`）は同じ日の日次サマリーと取得エラー通知を2回送らない（`notify_state.py`・`data/notify_state.json`。日の区切りはJST 06:00。Tier到達通知は抑止しない。手動実行は必ず送る）
+6. 全保有資産の日次サマリー（「前日比」「平均比」のみ。プラス緑・マイナス赤のFlexメッセージ。失敗時はテキストで再送）を `notify_daily_summary()` でLINE通知。自動実行（定時実行・PCのタスク。環境変数`BASELINE_AUTO=true`）は同じ日の日次サマリーと取得エラー通知を2回送らない（`notify_state.py`・`data/notify_state.json`。日の区切りはJST 06:00。Tier到達通知は抑止しない。手動実行は必ず送る）
 7. `data/history.csv`（基準日キー。新銘柄の列は自動追加）/ `data/peak.json` / `data/triggered.json` を保存（`market.json`・`positions.json`・`positions_history.csv`はそれぞれの取得ステップで保存）
 8. `generate_dashboard.py`: `public/index.html` を生成（Chart.jsはCDN読み込み）。構成は 注意バナー（Tier到達中・取得失敗）／固定ナビ／ルールと見方／運用手順／投資意思決定サマリー／銘柄毎の詳細（折りたたみ）／基準価額の推移とTier閾値／市場心理／資金投入管理状況／長期ポートフォリオ（表はスマホでも1銘柄1行）
 9. GitHub Actions が `history.csv`/`peak.json`/`triggered.json`/`market.json`/`positions.json`/`positions_history.csv`/`notify_state.json` と `public/index.html`、更新された `monitor.yml` をコミット・プッシュし、GitHub Pages にデプロイ（`purchase_history.json`・`funding_status.json`は運用者が約定履歴の取り込み時にコミットするため対象外）

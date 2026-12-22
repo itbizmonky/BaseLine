@@ -10,8 +10,9 @@ LINE Messaging API を使った Push通知モジュール。
 GitHub Secrets に設定して使う。
 ローカルテスト時は .env ファイルまたは環境変数を手動でセットする。
 
-通知の内容は「最高比」（最高値比）と「平均比」（平均取得単価比）の2つだけ（購入額・BUY表示・原資・
-基準日比などは出さない）。プラスは緑・マイナスは赤で表示するため、通常はFlexメッセージ（カード型）で
+通知の内容は、日次サマリーが「前日比」と「平均比」（平均取得単価比）、Tier到達の下落アラートが「最高比」
+（最高値比。通知の条件そのもの）と「平均比」の2つだけ（購入額・BUY表示・原資・基準日比などは出さない）。
+最高比は常に0以下になるため、毎朝届く日次サマリーには出さない（2026-12-23 利用者の指定）。プラスは緑・マイナスは赤で表示するため、通常はFlexメッセージ（カード型）で
 送る。Flexの送信に失敗したときは、絵文字（🟢プラス／🔴マイナス）つきのテキストで再送する。
 """
 
@@ -44,7 +45,8 @@ ROW_MARGIN = "lg"             # 銘柄の行間（LINEのFlexでは lg = 12px）
 COLOR_BG_GROUP = "#1e2a44"
 COLOR_GROUP = "#38bdf8"
 
-LABEL_DRAWDOWN = "最高比"
+LABEL_DAY = "前日比"        # 日次サマリー
+LABEL_DRAWDOWN = "最高比"   # Tier到達の下落アラート
 LABEL_AVG = "平均比"
 
 
@@ -131,6 +133,17 @@ def format_signed_ratio(ratio: float | None, decimals: int = 1) -> str:
     return f"{ratio:+.{decimals}f}%"
 
 
+def _round_day_change(value: float | None) -> float | None:
+    """前日比を表示の桁（小数1桁）に丸める。0に丸まる小さな動きを「-0.0%」や赤・緑で表示しないため。"""
+    return None if value is None else round(value, 1) + 0.0   # + 0.0 は -0.0 を 0.0 にする
+
+
+def format_day_change(value: float | None) -> str:
+    """前日比を表示用に整形する（例: +1.4% / -0.7% / 0.0%）。データがなければ「-」。"""
+    rounded = _round_day_change(value)
+    return "0.0%" if rounded == 0 else format_signed_ratio(rounded)
+
+
 def format_avg_cost_ratio(ratio: float | None) -> str:
     """平均取得単価比を表示用に整形する。購入実績がなければ「-」。"""
     return format_signed_ratio(ratio)
@@ -206,9 +219,14 @@ def _line_name(line: dict) -> str:
     return line["short_name"]
 
 
-def _summary_entry_text(name: str, dd: float | None, avg: float | None) -> str:
-    dd_text = f"{_sign_mark(_drawdown_value(dd))}{_drawdown_text(dd)}" if dd is not None else "⚪取得不可"
-    return f"{name}\n  {dd_text}　{_sign_mark(avg)}{format_avg_cost_ratio(avg)}"
+def _summary_entry_text(name: str, row: dict) -> str:
+    """1銘柄分の2行。価格を取得できない・基準日が古い（判定保留。drawdownがない）銘柄は「取得不可」。"""
+    day, avg = row.get("day_change"), row.get("avg_cost_ratio")
+    if day is None and row.get("drawdown") is None:
+        day_text = "⚪取得不可"
+    else:
+        day_text = f"{_sign_mark(_round_day_change(day))}{format_day_change(day)}"
+    return f"{name}\n  {day_text}　{_sign_mark(avg)}{format_avg_cost_ratio(avg)}"
 
 
 def build_daily_summary_message(
@@ -218,22 +236,22 @@ def build_daily_summary_message(
     groups: list[dict] | None = None,
 ) -> str:
     """
-    日次の監視サマリー通知（テキスト版）。保有全銘柄を「最高比」「平均比」の2値だけ表示する。
+    日次の監視サマリー通知（テキスト版）。保有全銘柄を「前日比」「平均比」の2値だけ表示する。
     groups（groups.build_groups の結果）があれば、5つの枠ごとに見出しをつけて並べる。なければ渡された順の1銘柄ずつ。
-    results / 各行の要素: {"short_name", "drawdown", "avg_cost_ratio"}
+    results / 各行の要素: {"short_name", "day_change", "drawdown"（取得不可の判定用。値は表示しない）, "avg_cost_ratio"}
     """
-    lines = [f"📊 【日次監視完了】{today_str}", f"（{LABEL_DRAWDOWN}／{LABEL_AVG}）", ""]
+    lines = [f"📊 【日次監視完了】{today_str}", f"（{LABEL_DAY}／{LABEL_AVG}）", ""]
     if groups:
         for g in groups:
             if not g["lines"]:
                 continue
             lines.append(f"■ {_group_title(g)}")
             for ln in g["lines"]:
-                lines.append(_summary_entry_text(_line_name(ln), ln.get("drawdown"), ln.get("avg_cost_ratio")))
+                lines.append(_summary_entry_text(_line_name(ln), ln))
             lines.append("")
     else:
         for r in results:
-            lines.append(_summary_entry_text(r["short_name"], r.get("drawdown"), r.get("avg_cost_ratio")))
+            lines.append(_summary_entry_text(r["short_name"], r))
     lines.append(f"💻 詳細ダッシュボード:\n{dashboard_url}")
     return "\n".join(lines)
 
@@ -271,10 +289,11 @@ def _link_footer(dashboard_url: str) -> dict:
     }
 
 
-def _summary_row(name_node: dict, dd: float | None, avg: float | None) -> dict:
+def _summary_row(name_node: dict, row: dict) -> dict:
+    day, avg = row.get("day_change"), row.get("avg_cost_ratio")
     return {"type": "box", "layout": "horizontal", "margin": ROW_MARGIN, "contents": [
         name_node,
-        _ratio_cell(_drawdown_text(dd) if dd is not None else "-", _drawdown_value(dd)),
+        _ratio_cell(format_day_change(day), _round_day_change(day)),
         _ratio_cell(format_avg_cost_ratio(avg), avg),
     ]}
 
@@ -286,12 +305,12 @@ def _name_node(line: dict) -> dict:
 
 def build_daily_summary_flex(today_str: str, results: list[dict], dashboard_url: str, groups: list[dict] | None = None) -> dict:
     """
-    日次サマリーのFlexメッセージ（bubble）。最高比・平均比を色つきで表示する。
+    日次サマリーのFlexメッセージ（bubble）。前日比・平均比を色つきで表示する。
     groups があれば5つの枠ごとの見出しつき、なければ1銘柄1行（results の順）。
     """
     col_header = {"type": "box", "layout": "horizontal", "contents": [
         _text("銘柄", size="xs", color=COLOR_LABEL, flex=5),
-        _text(LABEL_DRAWDOWN, size="xs", color=COLOR_LABEL, align="end", flex=3),
+        _text(LABEL_DAY, size="xs", color=COLOR_LABEL, align="end", flex=3),
         _text(LABEL_AVG, size="xs", color=COLOR_LABEL, align="end", flex=3),
     ]}
     rows = [col_header, {"type": "separator", "margin": "md", "color": COLOR_LINE}]
@@ -305,10 +324,10 @@ def build_daily_summary_flex(today_str: str, results: list[dict], dashboard_url:
             rows.append({"type": "box", "layout": "horizontal", "margin": "xl", "contents": title,
                          "backgroundColor": COLOR_BG_GROUP, "cornerRadius": "md", "paddingAll": "md"})
             for ln in g["lines"]:
-                rows.append(_summary_row(_name_node(ln), ln.get("drawdown"), ln.get("avg_cost_ratio")))
+                rows.append(_summary_row(_name_node(ln), ln))
     else:
         for r in results:
-            rows.append(_summary_row(_text(r["short_name"], size="sm", wrap=True, flex=5), r.get("drawdown"), r.get("avg_cost_ratio")))
+            rows.append(_summary_row(_text(r["short_name"], size="sm", wrap=True, flex=5), r))
     return {
         "type": "bubble",
         "size": "mega",
@@ -384,7 +403,7 @@ def notify_daily_summary(today_str: str, results: list[dict], dashboard_url: str
     """日次の監視サマリー通知を送信する。groups（groups.build_groups の結果）があれば5つの枠ごとに並べる。"""
     bubble = build_daily_summary_flex(today_str, results, dashboard_url, groups)
     fallback = build_daily_summary_message(today_str, results, dashboard_url, groups)
-    alt = f"日次監視完了 {today_str}（全{len(results)}銘柄の{LABEL_DRAWDOWN}・{LABEL_AVG}）"
+    alt = f"日次監視完了 {today_str}（全{len(results)}銘柄の{LABEL_DAY}・{LABEL_AVG}）"
     logger.info("デイリーサマリー通知を送信")
     return _send_flex_message(alt, bubble, fallback)
 
@@ -416,12 +435,12 @@ if __name__ == "__main__":
             sys.exit(1)
 
         sample = [
-            {"short_name": "S&P500", "drawdown": 7.2, "avg_cost_ratio": -5.4},
-            {"short_name": "SBI・V・S&P500", "drawdown": 7.0, "avg_cost_ratio": 37.1},
-            {"short_name": "エヌビディア", "drawdown": 0.0, "avg_cost_ratio": None},
+            {"short_name": "S&P500", "day_change": 0.4, "avg_cost_ratio": -5.4},
+            {"short_name": "SBI・V・S&P500", "day_change": 0.0, "avg_cost_ratio": 37.1},
+            {"short_name": "エヌビディア", "day_change": -4.6, "avg_cost_ratio": None},
         ]
         ok = _send_flex_message(
-            "LINE通知テスト（最高比・平均比）",
+            "LINE通知テスト（前日比・平均比）",
             build_daily_summary_flex("テスト送信", sample, "https://itbizmonky.github.io/BaseLine/"),
             build_daily_summary_message("テスト送信", sample, "https://itbizmonky.github.io/BaseLine/"),
         )

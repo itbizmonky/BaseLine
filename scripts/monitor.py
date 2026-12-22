@@ -13,7 +13,7 @@ GitHub Actions から毎日実行されるスクリプト。
   4. 設定来高値の更新（judge.py。資産ごとの起点日以降）
   5. 全保有資産の下落率（最高値比）・Tier・平均取得単価比の計算
   6. alert 対象の資産で新しいTierに到達したらLINE通知（購入額・BUY表示は出さない「下落の気づき」）
-  7. 日次サマリー通知（全保有資産の最高値比・平均取得単価比）。自動実行は同じ日の2通目を送らない（notify_state.py）
+  7. 日次サマリー通知（全保有資産の前日比・平均取得単価比）。自動実行は同じ日の2通目を送らない（notify_state.py）
   8. 履歴CSV・高値JSON・通知済みTier保存
   9. HTMLダッシュボード生成（generate_dashboard.py）
 """
@@ -377,7 +377,7 @@ def main(dry_run: bool = False) -> None:
                     logger.info(f"[DRY RUN or 通知OFF] {asset['short_name']} Tier{notify_tier} 到達通知をスキップ")
 
     # ----------------------------------------------------------
-    # 6. 日次サマリー通知（全保有資産の最高値比・平均取得単価比）
+    # 6. 日次サマリー通知（全保有資産の前日比・平均取得単価比）
     # ----------------------------------------------------------
     groups = build_groups(settings, purchases, results, market_display.get("usdjpy", {}).get("value"), today_str)
     if dry_run or not notifications_enabled:

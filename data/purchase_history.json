@@ -322,6 +322,15 @@
       "frame": "growth",
       "account": "side",
       "category": "カード積立"
+    },
+    {
+      "date": "2026-12-24",
+      "price": 15614,
+      "amount": 18824,
+      "units": 12056,
+      "frame": "growth",
+      "account": "attack",
+      "category": "定期積立"
     }
   ],
   "newnisa_orkan": [
@@ -594,6 +603,15 @@
       "frame": "growth",
       "account": "side",
       "category": "カード積立"
+    },
+    {
+      "date": "2026-12-24",
+      "price": 26931,
+      "amount": 40000,
+      "units": 14853,
+      "frame": "growth",
+      "account": "attack",
+      "category": "定期積立"
     }
   ],
   "nvda": [

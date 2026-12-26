@@ -19,7 +19,7 @@ def two_source_settings() -> dict:
     """同じ銘柄（NASDAQ100）が原資枠とクレカ枠の両方にある積立設定（2026-11-26以前の構成）。枠分けの汎用ロジックの確認用。"""
     s = copy.deepcopy(SETTINGS)
     cash = s["monthly_schedule"]["cash"]
-    cash["phases"] = [p for p in cash["phases"] if p["from"] != "2027-01-23"]
+    cash["phases"] = [p for p in cash["phases"] if p["from"] != "2026-12-23"]
     card = s["monthly_schedule"]["card"]
     last = max(card["phases"], key=lambda p: p["from"])
     last["items"] = [
@@ -123,7 +123,7 @@ class GroupsTest(unittest.TestCase):
 
 
 class CurrentScheduleTest(unittest.TestCase):
-    """現行の積立設定（2026-11-26に決定した配分。クレカ2027/1/10・現金2027/1/23発注分から）で枠分けが期待どおりになること。"""
+    """現行の積立設定（2026-11-26に決定した配分。クレカ2027/1/10・現金2026/12/23発注分から）で枠分けが期待どおりになること。"""
 
     def setUp(self):
         self.groups = {g["key"]: g for g in build_groups(SETTINGS, PURCHASES, make_results(), 150.0, "2026-11-26")}
@@ -140,7 +140,7 @@ class CurrentScheduleTest(unittest.TestCase):
     def test_totals_are_unchanged_and_notes_show_start_dates(self):
         self.assertEqual(self.groups["cash"]["monthly_total"], 58824)
         self.assertEqual(self.groups["card"]["monthly_total"], 50000)
-        self.assertEqual(self.groups["cash"]["note"], "2027/1/23発注分からの設定")
+        self.assertEqual(self.groups["cash"]["note"], "2026/12/23発注分からの設定")
         self.assertEqual(self.groups["card"]["note"], "2027/1/10発注分からの設定")
 
     def test_nasdaq100_is_a_single_group_fund_with_all_holdings(self):
